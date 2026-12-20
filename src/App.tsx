@@ -657,7 +657,7 @@ export function App() {
           setCardDismissed(true);
         }}
       >
-        <X size={14} />
+        <X size={15} />
       </button>
     );
 
@@ -670,12 +670,11 @@ export function App() {
 
       return (
         <div className="context-card">
-          {closeBtn}
           <div className="context-head">
             <div className="portrait-frame">
               <img src={portraitMom} alt="Mẹ" />
             </div>
-            <div>
+            <div className="context-head-copy">
               <div className="context-speaker">🏠 Nhà Mẹ</div>
               <h3 className="context-title">
                 {canLoan
@@ -696,6 +695,7 @@ export function App() {
                       : '“Giỏi quá, tự đứng vững rồi đó con!”'}
               </p>
             </div>
+            {closeBtn}
           </div>
 
           {canLoan && (
@@ -772,12 +772,11 @@ export function App() {
 
       return (
         <div className="context-card">
-          {closeBtn}
           <div className="context-head">
             <div className="portrait-frame">
               <img src={portraitBaker} alt="Bác Tư" />
             </div>
-            <div>
+            <div className="context-head-copy">
               <div className="context-speaker">🥐 Lò Bác Tư · {fmt(unitCost)}/phần</div>
               <h3 className="context-title">Nhập bánh mì &amp; nhân</h3>
               <p className="context-dialogue">
@@ -788,6 +787,7 @@ export function App() {
                     : '“Gom đủ vốn rồi quay lại lấy bánh nhé cháu!”'}
               </p>
             </div>
+            {closeBtn}
           </div>
 
           {canBuyNow && maxBuyQty >= 5 && (
@@ -832,12 +832,11 @@ export function App() {
       const needsOpex = phase === 'ch2_pay_opex';
       return (
         <div className="context-card">
-          {closeBtn}
           <div className="context-head">
             <div className="portrait-frame">
               <img src={portraitLandlady} alt="Cô Chủ Hẻm" />
             </div>
-            <div>
+            <div className="context-head-copy">
               <div className="context-speaker">📋 Cô Chủ Hẻm</div>
               <h3 className="context-title">
                 {needsOpex ? 'Trả 50k tiền chỗ & than' : 'Phí góc vỉa hè'}
@@ -848,6 +847,7 @@ export function App() {
                   : '“Từ Ngày 2 cô tự gạch 50k mỗi khi cháu bán xong!”'}
               </p>
             </div>
+            {closeBtn}
           </div>
 
           {needsOpex && (
@@ -874,12 +874,11 @@ export function App() {
 
     return (
       <div className="context-card">
-        {closeBtn}
         <div className="context-head">
           <div className="portrait-frame">
             <img src={portraitPlayer} alt="Chủ xe bánh mì" />
           </div>
-          <div>
+          <div className="context-head-copy">
             <div className="context-speaker">
               🥖 Xe Bánh · {currentWeather.emoji} {weatherShortTag}
             </div>
@@ -910,6 +909,7 @@ export function App() {
               </p>
             )}
           </div>
+          {closeBtn}
         </div>
 
         {phase === 'ch1_invest' && (
