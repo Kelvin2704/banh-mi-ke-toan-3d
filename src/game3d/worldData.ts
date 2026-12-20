@@ -24,7 +24,7 @@ export const WORLD_BOUNDS = {
 export const STATIONS: Record<StationId, StationConfig> = {
   cart: {
     id: 'cart',
-    name: 'Xe Bánh Mì',
+    name: 'Xe Bánh',
     npcName: 'Quầy của bạn',
     x: 0,
     z: 0.6,
@@ -48,7 +48,7 @@ export const STATIONS: Record<StationId, StationConfig> = {
   },
   baker: {
     id: 'baker',
-    name: 'Lò Bánh Bác Tư',
+    name: 'Lò Bác Tư',
     npcName: 'Bác Tư',
     x: -0.4,
     z: -7.6,
@@ -60,7 +60,7 @@ export const STATIONS: Record<StationId, StationConfig> = {
   },
   landlady: {
     id: 'landlady',
-    name: 'Nhà Cô Chủ Góc Hẻm',
+    name: 'Cô Chủ Hẻm',
     npcName: 'Cô Chủ Hẻm',
     x: 7.8,
     z: -1.8,

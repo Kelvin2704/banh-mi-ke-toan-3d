@@ -188,8 +188,14 @@ export const BanhMiWorld3D = forwardRef<BanhMiWorldHandle, BanhMiWorld3DProps>(
 
       const width = container.clientWidth || window.innerWidth;
       const height = container.clientHeight || window.innerHeight;
+      const initialAspect = width / height;
 
-      const camera = new THREE.PerspectiveCamera(40, width / height, 0.1, 100);
+      const camera = new THREE.PerspectiveCamera(
+        initialAspect < 0.85 ? 54 : 40,
+        initialAspect,
+        0.1,
+        100,
+      );
       const cameraPresets = [
         new THREE.Vector3(0, 14.4, 16.0), // Isometric cân đối thấy rõ cả 4 khu
         new THREE.Vector3(7.2, 14.8, 14.2), // Góc nghiêng 3/4 kiểu Food Street
@@ -600,7 +606,9 @@ export const BanhMiWorld3D = forwardRef<BanhMiWorldHandle, BanhMiWorld3DProps>(
         if (!container) return;
         const w = container.clientWidth || window.innerWidth;
         const h = container.clientHeight || window.innerHeight;
-        camera.aspect = w / h;
+        const aspect = w / h;
+        camera.fov = aspect < 0.85 ? 54 : 40;
+        camera.aspect = aspect;
         camera.updateProjectionMatrix();
         renderer.setSize(w, h);
       };
@@ -927,40 +935,40 @@ export const BanhMiWorld3D = forwardRef<BanhMiWorldHandle, BanhMiWorld3DProps>(
         // 11. Chiếu tọa độ 3D → Nhãn nổi Game UI trên màn hình (60fps DOM update)
         const cw = container.clientWidth || window.innerWidth;
         const ch = container.clientHeight || window.innerHeight;
-
-        const cartLabelEl = markerElements.cart.querySelector('.wm-label');
-        if (cartLabelEl) {
-          cartLabelEl.textContent =
-            props.inventoryUnits > 0
-              ? `Xe Bánh Mì · ${props.inventoryUnits}`
-              : 'Xe Bánh Mì';
-        }
+        const safeTop = cw < 520 ? 132 : 126;
+        const safeBottom = ch - (cw < 520 ? 225 : 200);
 
         (Object.keys(STATIONS) as StationId[]).forEach((id) => {
           const st = STATIONS[id];
           const el = markerElements[id];
-          // Gắn nhãn gọn quanh công trình, tránh vùng trung tâm Mission Ribbon
-          const anchorX =
-            id === 'cart'
-              ? st.x
-              : id === 'baker'
-                ? 2.2
-                : (st.x + st.standX) * 0.5;
-          const anchorZ = id === 'cart' ? st.z : st.standZ - 0.6;
-          projVec.set(anchorX, id === 'cart' ? 3.35 : 2.65, anchorZ);
+          const isQuest = props.questTarget === id;
+          const anchorX = id === 'cart' ? st.x : (st.x + st.standX) * 0.5;
+          const anchorZ = id === 'cart' ? st.z : st.standZ - 0.5;
+          projVec.set(anchorX, id === 'cart' ? 3.25 : 2.55, anchorZ);
           projVec.project(camera);
 
-          const isVisible = projVec.z < 1;
+          const inFront = projVec.z < 1;
           const rawX = (projVec.x * 0.5 + 0.5) * cw;
           const rawY = (-projVec.y * 0.5 + 0.5) * ch;
-          const sx = Math.max(82, Math.min(cw - 82, rawX));
-          const inCenterRibbonBand = Math.abs(sx - cw / 2) < 270;
-          const minY = inCenterRibbonBand ? 176 : 118;
-          const sy = Math.max(minY, Math.min(ch - 210, rawY));
+
+          // Ẩn nhãn phụ nếu bị khuất khỏi khung giữa (tránh đè vào header hoặc mép màn hình)
+          const insideSafeBox =
+            rawX >= 48 &&
+            rawX <= cw - 48 &&
+            rawY >= safeTop &&
+            rawY <= safeBottom;
+
+          if (!inFront || (!isQuest && !insideSafeBox)) {
+            el.style.display = 'none';
+            return;
+          }
+
+          const sx = Math.max(66, Math.min(cw - 66, rawX));
+          const sy = Math.max(safeTop, Math.min(safeBottom, rawY));
 
           el.style.transform = `translate(-50%, -100%) translate3d(${sx}px, ${sy}px, 0)`;
-          el.style.display = isVisible ? 'inline-flex' : 'none';
-          el.classList.toggle('is-quest', props.questTarget === id);
+          el.style.display = 'inline-flex';
+          el.classList.toggle('is-quest', isQuest);
           el.classList.toggle('is-near', currentNearby === id);
         });
 

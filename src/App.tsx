@@ -5,12 +5,12 @@ import {
   Camera,
   CheckCircle2,
   Coins,
-  Compass,
   Lightbulb,
   ReceiptText,
   RotateCcw,
   Scale,
   ScrollText,
+  Settings,
   Sparkles,
   Store,
   Volume2,
@@ -110,12 +110,13 @@ export function App() {
   const [phase, setPhase] = useState<GamePhase>('title');
   const [ledger, setLedger] = useState<LedgerState>(() => createInitialLedger());
   const [nearbyStation, setNearbyStation] = useState<StationId | null>('cart');
+  const [cardDismissed, setCardDismissed] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [activeModal, setActiveModal] = useState<ActiveModal>(null);
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [isSellingRush, setIsSellingRush] = useState(false);
   const [carryingBag, setCarryingBag] = useState(false);
 
-  // Interactive sliders & progress counters
   const [buyQty, setBuyQty] = useState<number>(60);
   const [boughtQtyDay1, setBoughtQtyDay1] = useState<number>(0);
   const [totalLoavesSold, setTotalLoavesSold] = useState<number>(0);
@@ -125,7 +126,6 @@ export function App() {
   const [repayAmount, setRepayAmount] = useState<number>(100);
   const [justCompletedCh2, setJustCompletedCh2] = useState<boolean>(false);
 
-  // Visual feedback
   const [pulseKey, setPulseKey] = useState<number>(0);
   const [changedKeys, setChangedKeys] = useState<string[]>([]);
   const [lastAha, setLastAha] = useState<{ title: string; body: string } | null>(
@@ -146,6 +146,13 @@ export function App() {
   const currentWeather: WeatherForecast =
     WEATHER_LIST[weatherIndex % WEATHER_LIST.length];
 
+  const weatherShortTag = useMemo(() => {
+    const pct = Math.round((currentWeather.demandMultiplier - 1) * 100);
+    if (pct > 0) return `+${pct}% khách`;
+    if (pct < 0) return `${pct}% khách`;
+    return 'Khách đều';
+  }, [currentWeather]);
+
   const balanceSheet = useMemo(() => getBalanceSheet(ledger), [ledger]);
   const incomeStatement = useMemo(() => getIncomeStatement(ledger), [ledger]);
   const inventoryUnits = useMemo(() => getTotalInventoryUnits(ledger), [ledger]);
@@ -154,12 +161,10 @@ export function App() {
     [sellingPrice, currentWeather],
   );
 
-  // Sync browser tab title with centralized GAME_CONFIG.title variable
   useEffect(() => {
     document.title = `${GAME_CONFIG.title} · 3D`;
   }, []);
 
-  // Auto-save progress
   useEffect(() => {
     if (phase === 'title') return;
     const payload: SavedState = {
@@ -195,10 +200,9 @@ export function App() {
     }
     toastTimerRef.current = window.setTimeout(() => {
       setToastMsg(null);
-    }, 3600);
+    }, 3200);
   }, []);
 
-  // Clean up toast timer on unmount
   useEffect(() => {
     return () => {
       if (toastTimerRef.current !== null) {
@@ -207,18 +211,17 @@ export function App() {
     };
   }, []);
 
-  // Escape key closes active modal
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && activeModal) {
-        setActiveModal(null);
+      if (e.key === 'Escape') {
+        if (activeModal) setActiveModal(null);
+        else if (settingsOpen) setSettingsOpen(false);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activeModal]);
+  }, [activeModal, settingsOpen]);
 
-  // Safe max buy qty (always reserve 50k rent during Ch. 1 so Ch. 2 never soft-locks)
   const reserveCash =
     phase === 'ch1_buy_stock' || phase === 'ch1_open_sales' ? rentPerDay : 0;
   const maxBuyQty = Math.min(
@@ -227,68 +230,58 @@ export function App() {
   );
   const clampedBuyQty = Math.min(buyQty, Math.max(0, maxBuyQty));
 
-  // Detect bankruptcy rescue state in free_roam
   const needsEmergencyLoan =
     phase === 'free_roam' &&
     inventoryUnits === 0 &&
     ledger.balances.cash < unitCost * 5;
 
-  // Determine current quest target station & progress %
   const questInfo = useMemo<{
     target: StationId | null;
     label: string;
-    chapterLabel: string;
     progressPct: number;
   }>(() => {
     switch (phase) {
       case 'ch1_invest':
         return {
           target: 'cart',
-          label: '🥖 Bỏ 500k tiền tiết kiệm vào Xe Bánh Mì',
-          chapterLabel: 'CHƯƠNG 1',
+          label: 'Bỏ 500k vốn vào Xe Bánh',
           progressPct: 15,
         };
       case 'ch1_loan':
         return {
           target: 'mom',
-          label: '🏠 Đi tới Nhà Mẹ vay thêm 500k',
-          chapterLabel: 'CHƯƠNG 1',
+          label: 'Qua Nhà Mẹ vay 500k',
           progressPct: 35,
         };
       case 'ch1_buy_stock':
         return {
           target: 'baker',
-          label: '🥐 Qua Lò Bánh Bác Tư nhập nguyên liệu',
-          chapterLabel: 'CHƯƠNG 1',
+          label: 'Qua Lò Bác Tư nhập bánh',
           progressPct: 55,
         };
       case 'ch1_open_sales':
         return {
           target: 'cart',
-          label: '🛒 Về Xe Bánh Mì đặt giá & mở bán!',
-          chapterLabel: 'CHƯƠNG 1',
+          label: 'Về Xe Bánh mở bán ngay',
           progressPct: 75,
         };
       case 'ch2_pay_opex':
         return {
           target: 'landlady',
-          label: '📋 Qua Nhà Cô Chủ Hẻm trả 50k chỗ ngồi',
-          chapterLabel: 'CHƯƠNG 2',
+          label: 'Qua Cô Chủ Hẻm trả 50k',
           progressPct: 90,
         };
       case 'ch2_quiz':
         return {
           target: 'cart',
-          label: '🦉 Trả lời đố nhanh nhận huy hiệu Ch. 1–2',
-          chapterLabel: 'CHƯƠNG 2',
+          label: 'Đố nhanh nhận huy hiệu Ch. 1–2',
           progressPct: 95,
         };
       default:
         if (needsEmergencyLoan) {
           return {
             target: 'mom',
-            label: '🏠 Hết vốn! Qua Nhà Mẹ vay 300k',
-            chapterLabel: 'TỰ DO',
+            label: 'Hết vốn! Qua Nhà Mẹ vay 300k',
             progressPct: 100,
           };
         }
@@ -296,9 +289,8 @@ export function App() {
           target: inventoryUnits < 15 ? 'baker' : 'cart',
           label:
             inventoryUnits < 15
-              ? '🥐 Tủ sắp hết! Qua Lò Bác Tư nhập thêm'
-              : '🛒 Về Xe Bánh mở bán ngày mới',
-          chapterLabel: 'TỰ DO',
+              ? 'Tủ sắp hết · Qua Lò Bác Tư nhập'
+              : 'Về Xe Bánh mở bán ngày mới',
           progressPct: 100,
         };
     }
@@ -324,6 +316,8 @@ export function App() {
     setLedger(createInitialLedger());
     setPhase('ch1_invest');
     setActiveModal(null);
+    setSettingsOpen(false);
+    setCardDismissed(false);
     setBuyQty(60);
     setBoughtQtyDay1(0);
     setTotalLoavesSold(0);
@@ -355,10 +349,12 @@ export function App() {
     setLastSimulation(existingSave.lastSimulation ?? null);
     setWeatherIndex(existingSave.weatherIndex ?? 0);
     setJustCompletedCh2(existingSave.justCompletedCh2 ?? false);
+    setCardDismissed(false);
   };
 
   const handleNearbyChange = useCallback((st: StationId | null) => {
     setNearbyStation(st);
+    setCardDismissed(false);
     if (st === 'cart') {
       setCarryingBag((prev) => {
         if (prev) {
@@ -371,10 +367,12 @@ export function App() {
   }, []);
 
   const handleStationClick = useCallback((st: StationId) => {
+    setCardDismissed(false);
+    setSettingsOpen(false);
     void st;
   }, []);
 
-  // ==================== GAMEPLAY ACTIONS IN 3D WORLD ====================
+  // ==================== ACTIONS ====================
   const handleCh1Invest = () => {
     const amount = GAME_CONFIG.economy.startingOwnerCapital;
     let next = investOwnerCapital(ledger, amount);
@@ -382,10 +380,10 @@ export function App() {
     setLedger(next);
     soundFX.playCoin();
     worldRef.current?.spawnFloatingPop('cart', `+${fmt(amount)}`, 'coin');
-    showToast(`🪙 Đã bỏ ${fmt(amount)} vốn! Qua Nhà Mẹ vay thêm vốn.`);
+    showToast(`🪙 Đã góp ${fmt(amount)} vốn!`);
     pushAha(
       `Tiền mặt +${fmt(amount)} = Vốn ban đầu +${fmt(amount)}`,
-      'Đĩa cân bắt đầu chạy! Giờ hãy chạy qua Nhà Mẹ bên trái để vay thêm vốn.',
+      'Hai bên Đĩa Cân luôn bằng nhau. Giờ qua Nhà Mẹ vay thêm vốn!',
       ['cash', 'ownerCapital'],
     );
     setPhase('ch1_loan');
@@ -397,10 +395,10 @@ export function App() {
     setLedger(next);
     soundFX.playCoin();
     worldRef.current?.spawnFloatingPop('mom', `+${fmt(amount)}`, 'coin');
-    showToast(`🤝 Đã vay mẹ ${fmt(amount)}! Lên Lò Bánh Bác Tư nhập hàng.`);
+    showToast(`🤝 Đã vay mẹ ${fmt(amount)}!`);
     pushAha(
       `Tiền mặt +${fmt(amount)} = Nợ vay +${fmt(amount)}`,
-      'Hộp tiền đã có 1.000k! Giờ chạy lên Lò Bánh Bác Tư phía trên để nhập hàng.',
+      'Cầm 1.000k: một nửa của bạn, một nửa nợ mẹ.',
       ['cash', 'notesPayable'],
     );
     setPhase('ch1_buy_stock');
@@ -412,10 +410,10 @@ export function App() {
     setLedger(next);
     soundFX.playCoin();
     worldRef.current?.spawnFloatingPop('mom', `+${fmt(amount)}`, 'coin');
-    showToast(`🤝 Mẹ hỗ trợ vay nóng ${fmt(amount)}! Qua Lò Bác Tư nhập hàng thôi.`);
+    showToast(`🤝 Đã vay nóng mẹ ${fmt(amount)}!`);
     pushAha(
       `Vay bổ sung +${fmt(amount)}`,
-      'Tiền mặt và Nợ vay cùng tăng thêm 300k để bạn quay vòng nhập bánh.',
+      'Tiền mặt và Nợ vay cùng tăng thêm 300k.',
       ['cash', 'notesPayable'],
     );
   };
@@ -431,10 +429,10 @@ export function App() {
     soundFX.playCoin();
     const totalCost = qtyToBuy * unitCost;
     worldRef.current?.spawnFloatingPop('baker', `+${qtyToBuy} 🥖`, 'stock');
-    showToast(`🥖 Đã nhập ${qtyToBuy} phần (${fmt(totalCost)})! Mang về Xe Bánh Mì.`);
+    showToast(`🥖 Đã nhập ${qtyToBuy} phần (${fmt(totalCost)})!`);
     pushAha(
       `Tiền mặt -${fmt(totalCost)} → Tồn kho +${fmt(totalCost)}`,
-      'Chưa hề lỗ! Tiền chỉ đổi thành bánh mì & pate mang về xe.',
+      'Chưa hề lỗ! Tiền chỉ đổi thành bánh & pate trong tủ.',
       ['cash', 'inventory'],
     );
     if (phase === 'ch1_buy_stock') {
@@ -453,9 +451,9 @@ export function App() {
     );
 
     setIsSellingRush(true);
+    setSettingsOpen(false);
     soundFX.playPop();
 
-    // Launch real 3D chibi customers walking to the Bánh Mì cart!
     worldRef.current?.playSalesRush(sim.totalSold, sellingPrice, () => {
       let nextLedger = ledger;
       let revenue = 0;
@@ -485,12 +483,10 @@ export function App() {
         setLastSimulation(sim);
         setIsSellingRush(false);
         soundFX.playSuccess();
-        showToast(
-          `🎉 Bán ${sim.totalSold} ổ · Thu ${fmt(revenue)}! Qua Cô Chủ Hẻm trả 50k.`,
-        );
+        showToast(`🎉 Bán ${sim.totalSold} ổ · Thu ${fmt(revenue)}!`);
         pushAha(
           `Bán ${sim.totalSold} ổ · Thu ${fmt(revenue)} · Giá vốn ${fmt(cogs)}`,
-          'Sang Chương 2! Hãy qua Nhà Cô Chủ Hẻm bên phải trả 50k tiền chỗ.',
+          'Sang Chương 2! Qua Cô Chủ Hẻm trả 50k tiền chỗ.',
           ['cash', 'inventory', 'netProfit'],
         );
         setPhase('ch2_pay_opex');
@@ -510,11 +506,11 @@ export function App() {
         soundFX.playSuccess();
         const pnl = getIncomeStatement(nextLedger);
         showToast(
-          `✅ Ngày ${nextLedger.day}: Bán ${sim.totalSold} ổ · Lãi ${pnl.netProfit >= 0 ? '+' : ''}${fmt(pnl.netProfit)}`,
+          `✅ Bán ${sim.totalSold} ổ · Lãi ${pnl.netProfit >= 0 ? '+' : ''}${fmt(pnl.netProfit)}`,
         );
         pushAha(
           `Ngày ${nextLedger.day}: Bán ${sim.totalSold} ổ · Lãi ${pnl.netProfit >= 0 ? '+' : ''}${fmt(pnl.netProfit)}`,
-          'Mở Phiếu Lãi Lỗ hoặc sang ngày mới để tiếp tục kinh doanh!',
+          'Mở Phiếu Lãi Lỗ hoặc sang ngày mới nhé!',
           ['cash', 'inventory', 'netProfit'],
         );
         setActiveModal('summary');
@@ -533,10 +529,10 @@ export function App() {
       'expense',
     );
     const net = getIncomeStatement(next).netProfit;
-    showToast(`🧾 Đã trả ${fmt(rentPerDay)} · Lãi ròng ${net >= 0 ? '+' : ''}${fmt(net)}!`);
+    showToast(`🧾 Đã trả 50k · Lãi ròng ${net >= 0 ? '+' : ''}${fmt(net)}!`);
     pushAha(
-      `Lãi ròng ${net >= 0 ? '+' : ''}${fmt(net)} chảy vào Vốn của bạn`,
-      'Trả lời nhanh 1 câu đố để nhận huy hiệu Chương 1 & 2!',
+      `Lãi ròng ${net >= 0 ? '+' : ''}${fmt(net)} → Vốn chủ sở hữu`,
+      'Hoàn thành câu đố nhanh để nhận huy hiệu Chương 1–2!',
       ['cash', 'netProfit'],
     );
     setQuizPicked(null);
@@ -557,13 +553,13 @@ export function App() {
     worldRef.current?.spawnFloatingPop('mom', `Trả ${fmt(safeAmt)}`, 'expense');
     showToast(
       next.balances.notesPayable === 0
-        ? '🎉 Đã trả sạch nợ cho mẹ!'
-        : `💸 Đã trả mẹ ${fmt(safeAmt)} · Còn nợ ${fmt(next.balances.notesPayable)}`,
+        ? '🎉 Đã trả sạch nợ mẹ!'
+        : `💸 Trả mẹ ${fmt(safeAmt)} · Còn nợ ${fmt(next.balances.notesPayable)}`,
     );
     pushAha(
       `Trả nợ mẹ ${fmt(safeAmt)}`,
       next.balances.notesPayable === 0
-        ? 'Tuyệt vời! Bạn đã trả sạch nợ cho mẹ!'
+        ? 'Bạn đã trả sạch nợ cho mẹ!'
         : `Nợ mẹ còn ${fmt(next.balances.notesPayable)}.`,
       ['cash', 'notesPayable'],
     );
@@ -579,15 +575,14 @@ export function App() {
     setJustCompletedCh2(false);
     setActiveModal(null);
     setPhase('free_roam');
-    showToast(`☀️ Sang Ngày ${closed.day}! Lãi cũ đã vào Lãi giữ lại.`);
+    showToast(`☀️ Sang Ngày ${closed.day}!`);
     pushAha(
-      `Sang Ngày ${closed.day} · Lãi đã gộp vào Lãi giữ lại`,
-      'Thời tiết mới đã cập nhật! Chạy qua Lò Bác Tư nhập thêm hàng nếu cần nhé.',
+      `Ngày ${closed.day} · Lãi cũ → Lãi giữ lại`,
+      'Thời tiết mới đã cập nhật!',
       ['retainedEarnings', 'netProfit'],
     );
   };
 
-  // Dynamic quiz based on Day 1 real numbers
   const soldDay1 = lastSimulation?.totalSold ?? 0;
   const leftoverDay1 = Math.max(0, boughtQtyDay1 - soldDay1);
   const quizOptions = [
@@ -605,23 +600,27 @@ export function App() {
     },
   ];
 
-  // Render contextual interaction card based on which 3D station player stands near
+  // Whether the contextual station card is visibly expanded right now
+  const isContextCardOpen =
+    phase !== 'title' && (isSellingRush || (nearbyStation !== null && !cardDismissed));
+
+  // Render ultra-clean, zero-duplication contextual card
   const renderContextCard = () => {
     if (phase === 'title') return null;
 
     if (isSellingRush) {
       return (
         <div className="context-card">
-          <div className="context-head">
+          <div className="context-head" style={{ paddingRight: 0 }}>
             <div className="portrait-frame">
               <img src={portraitPlayer} alt="Chủ xe bánh mì" />
             </div>
             <div>
-              <div className="context-speaker">Đang giờ cao điểm!</div>
-              <h3 className="context-title">Khách 3D đang xếp hàng mua bánh...</h3>
+              <div className="context-speaker">Đang mở bán</div>
+              <h3 className="context-title">Khách đang xếp hàng mua bánh...</h3>
               <p className="context-dialogue">
-                {currentWeather.emoji} {currentWeather.label} · Giá bán{' '}
-                <strong>{fmt(sellingPrice)}/ổ</strong>
+                Giá <strong>{fmt(sellingPrice)}/ổ</strong> · {currentWeather.emoji}{' '}
+                {currentWeather.label}
               </p>
             </div>
           </div>
@@ -629,15 +628,40 @@ export function App() {
       );
     }
 
-    if (!nearbyStation) {
+    if (!nearbyStation) return null;
+
+    if (cardDismissed) {
+      const st = STATIONS[nearbyStation];
       return (
-        <div className="roam-hint-pill">
-          🕹️ WASD, Joystick hoặc Click đường để chạy · Bấm Thẻ Nhiệm Vụ để dẫn đường
-        </div>
+        <button
+          type="button"
+          className="reopen-card-pill"
+          onClick={() => {
+            soundFX.playPop();
+            setCardDismissed(false);
+          }}
+        >
+          <span>{st.badgeIcon}</span>
+          <span>Mở {st.name}</span>
+        </button>
       );
     }
 
-    // 1. STANDING NEAR MOM'S HOUSE
+    const closeBtn = (
+      <button
+        type="button"
+        className="context-dismiss-btn"
+        aria-label="Thu gọn thẻ để đi dạo"
+        onClick={() => {
+          soundFX.playPop();
+          setCardDismissed(true);
+        }}
+      >
+        <X size={14} />
+      </button>
+    );
+
+    // 1. MOM'S HOUSE
     if (nearbyStation === 'mom') {
       const canLoan = phase === 'ch1_loan';
       const canRepay = phase === 'free_roam' && ledger.balances.notesPayable > 0;
@@ -646,6 +670,7 @@ export function App() {
 
       return (
         <div className="context-card">
+          {closeBtn}
           <div className="context-head">
             <div className="portrait-frame">
               <img src={portraitMom} alt="Mẹ" />
@@ -656,19 +681,19 @@ export function App() {
                 {canLoan
                   ? 'Vay mẹ 500k làm vốn'
                   : needsEmergencyLoan
-                    ? 'Hết vốn quay vòng?'
+                    ? 'Mẹ cho vay nóng 300k'
                     : ledger.balances.notesPayable > 0
-                      ? `Đang nợ mẹ ${fmt(ledger.balances.notesPayable)}`
-                      : 'Đã trả sạch nợ cho mẹ!'}
+                      ? `Nợ mẹ còn ${fmt(ledger.balances.notesPayable)}`
+                      : 'Đã trả sạch nợ mẹ!'}
               </h3>
               <p className="context-dialogue">
                 {canLoan
-                  ? '“Mẹ cho mượn 500k, ký giấy nợ đàng hoàng rồi bán có lời trả mẹ nha!”'
+                  ? '“Ký giấy vay 500k, bán có lời trả mẹ nha con!”'
                   : needsEmergencyLoan
-                    ? '“Đừng lo, mẹ cho vay nóng thêm 300k để nhập bánh tiếp nha con!”'
+                    ? '“Cầm tạm 300k nhập bánh tiếp nha con!”'
                     : ledger.balances.notesPayable > 0
-                      ? '“Bán ổn chưa con? Khi nào dư tiền mặt thì trả dần cũng được.”'
-                      : '“Giỏi quá! Quầy bánh mì tự đứng vững rồi đó con!”'}
+                      ? '“Dư tiền mặt thì trả dần cho mẹ cũng được.”'
+                      : '“Giỏi quá, tự đứng vững rồi đó con!”'}
               </p>
             </div>
           </div>
@@ -681,8 +706,8 @@ export function App() {
                 className="gbtn gbtn-green gbtn-full"
                 onClick={handleCh1Loan}
               >
-                <Coins size={18} />
-                Ký giấy vay mẹ {fmt(GAME_CONFIG.economy.startingMomLoan)}
+                <Coins size={17} />
+                Ký giấy vay {fmt(GAME_CONFIG.economy.startingMomLoan)}
               </button>
             </div>
           )}
@@ -695,8 +720,8 @@ export function App() {
                 className="gbtn gbtn-green gbtn-full"
                 onClick={handleEmergencyLoan}
               >
-                <Coins size={18} />
-                Vay nóng mẹ 300k
+                <Coins size={17} />
+                Vay nóng 300k
               </button>
             </div>
           )}
@@ -705,8 +730,10 @@ export function App() {
             <>
               <div className="context-controls">
                 <div className="slider-row">
-                  <span>Số tiền trả mẹ</span>
-                  <span className="slider-val">{fmt(Math.max(50, effectiveRepay))}</span>
+                  <span>Trả bớt nợ</span>
+                  <span className="slider-val">
+                    {fmt(Math.max(50, effectiveRepay))}
+                  </span>
                 </div>
                 <input
                   id="slider-repay-3d"
@@ -735,7 +762,7 @@ export function App() {
       );
     }
 
-    // 2. STANDING NEAR BÁC TƯ'S BAKERY
+    // 2. BÁC TƯ'S BAKERY
     if (nearbyStation === 'baker') {
       const canBuyNow =
         phase === 'ch1_buy_stock' ||
@@ -745,21 +772,20 @@ export function App() {
 
       return (
         <div className="context-card">
+          {closeBtn}
           <div className="context-head">
             <div className="portrait-frame">
-              <img src={portraitBaker} alt="Bác Tư Lò Bánh" />
+              <img src={portraitBaker} alt="Bác Tư" />
             </div>
             <div>
-              <div className="context-speaker">🥐 Lò Bánh Mì Bác Tư</div>
-              <h3 className="context-title">
-                Nhập nguyên liệu ({fmt(unitCost)}/phần)
-              </h3>
+              <div className="context-speaker">🥐 Lò Bác Tư · {fmt(unitCost)}/phần</div>
+              <h3 className="context-title">Nhập bánh mì &amp; nhân</h3>
               <p className="context-dialogue">
                 {canBuyNow && maxBuyQty >= 5
-                  ? '“Bánh mới ra lò giòn rụm! Cháu lấy bao nhiêu phần mang về xe?”'
+                  ? '“Bánh nóng giòn rụm! Cháu lấy bao nhiêu phần?”'
                   : canBuyNow
-                    ? '“Tiền mặt cháu không đủ nhập thêm (cần chừa 50k tiền chỗ).”'
-                    : '“Cháu gom đủ vốn trước đã rồi quay lại lấy bánh nóng nhé!”'}
+                    ? '“Không đủ tiền mặt nhập thêm (cần chừa 50k tiền chỗ).”'
+                    : '“Gom đủ vốn rồi quay lại lấy bánh nhé cháu!”'}
               </p>
             </div>
           </div>
@@ -768,9 +794,9 @@ export function App() {
             <>
               <div className="context-controls">
                 <div className="slider-row">
-                  <span>Số phần nhập</span>
+                  <span>Số lượng</span>
                   <span className="slider-val">
-                    {qtyToUse} phần ({fmt(qtyToUse * unitCost)})
+                    {qtyToUse} phần · {fmt(qtyToUse * unitCost)}
                   </span>
                 </div>
                 <input
@@ -792,7 +818,7 @@ export function App() {
                   onClick={() => handleBuyStock(qtyToUse)}
                 >
                   Nhập {qtyToUse} phần ({fmt(qtyToUse * unitCost)})
-                  <ArrowRight size={17} />
+                  <ArrowRight size={16} />
                 </button>
               </div>
             </>
@@ -801,26 +827,25 @@ export function App() {
       );
     }
 
-    // 3. STANDING NEAR LANDLADY'S HOUSE
+    // 3. LANDLADY
     if (nearbyStation === 'landlady') {
       const needsOpex = phase === 'ch2_pay_opex';
       return (
         <div className="context-card">
+          {closeBtn}
           <div className="context-head">
             <div className="portrait-frame">
-              <img src={portraitLandlady} alt="Cô Chủ Góc Hẻm" />
+              <img src={portraitLandlady} alt="Cô Chủ Hẻm" />
             </div>
             <div>
-              <div className="context-speaker">📋 Cô Chủ Góc Hẻm</div>
+              <div className="context-speaker">📋 Cô Chủ Hẻm</div>
               <h3 className="context-title">
-                {needsOpex
-                  ? `Trả ${fmt(rentPerDay)} chỗ ngồi & than`
-                  : 'Góc vỉa hè sạch đẹp'}
+                {needsOpex ? 'Trả 50k tiền chỗ & than' : 'Phí góc vỉa hè'}
               </h3>
               <p className="context-dialogue">
                 {needsOpex
-                  ? `“Sáng bán được ${soldDay1} ổ đắt ghê! Gửi cô 50k tiền chỗ đứng với than nướng nhé cháu.”`
-                  : '“Từ Ngày 2 trở đi cô tự gạch sổ 50k mỗi khi cháu bán xong cho tiện nhé!”'}
+                  ? `“Bán được ${soldDay1} ổ đắt ghê! Gửi cô 50k chỗ đứng nhé.”`
+                  : '“Từ Ngày 2 cô tự gạch 50k mỗi khi cháu bán xong!”'}
               </p>
             </div>
           </div>
@@ -834,7 +859,7 @@ export function App() {
                 onClick={handleCh2PayOpex}
               >
                 Trả {fmt(rentPerDay)} &amp; chốt Lãi Ròng
-                <ArrowRight size={17} />
+                <ArrowRight size={16} />
               </button>
             </div>
           )}
@@ -842,43 +867,48 @@ export function App() {
       );
     }
 
-    // 4. STANDING NEAR BÁNH MÌ CART (HOME)
+    // 4. BÁNH MÌ CART (ZERO DUPLICATION!)
     const canSell =
       (phase === 'ch1_open_sales' || phase === 'free_roam') &&
       inventoryUnits > 0;
 
     return (
       <div className="context-card">
+        {closeBtn}
         <div className="context-head">
           <div className="portrait-frame">
             <img src={portraitPlayer} alt="Chủ xe bánh mì" />
           </div>
           <div>
             <div className="context-speaker">
-              🥖 Xe Bánh Mì · {currentWeather.emoji} {currentWeather.label}
+              🥖 Xe Bánh · {currentWeather.emoji} {weatherShortTag}
             </div>
             <h3 className="context-title">
               {phase === 'ch1_invest'
-                ? 'Đập heo đất lấy vốn 500k!'
+                ? 'Đập heo đất lấy 500k!'
                 : phase === 'ch2_quiz'
-                  ? 'Hoàn thành đố nhanh Ch. 1–2!'
-                  : `Tủ kính đang có ${inventoryUnits} phần`}
+                  ? 'Đố nhanh Ch. 1–2!'
+                  : canSell
+                    ? 'Đặt giá & mở tủ kính'
+                    : phase === 'ch1_loan'
+                      ? 'Thiếu vốn nhập hàng'
+                      : phase === 'ch1_buy_stock' || inventoryUnits === 0
+                        ? 'Tủ đang trống'
+                        : 'Chờ trả 50k chỗ ngồi'}
             </h3>
-            <p className="context-dialogue">
-              {phase === 'ch1_invest'
-                ? 'Bỏ 500k tiền tiết kiệm vào hộp tiền riêng của xe bánh mì!'
-                : phase === 'ch1_loan'
-                  ? 'Hãy chạy sang Nhà Mẹ bên trái để vay thêm 500k nhập hàng!'
-                  : phase === 'ch1_buy_stock'
-                    ? 'Tủ đang trống! Chạy lên Lò Bánh Bác Tư phía trên nhập nguyên liệu.'
-                    : phase === 'ch2_pay_opex'
-                      ? `Vừa bán ${soldDay1} ổ thu ${fmt(incomeStatement.salesRevenue)}! Qua Cô Chủ Hẻm trả 50k tiền chỗ.`
-                      : phase === 'ch2_quiz'
-                        ? 'Mở câu đố nhanh để nhận huy hiệu và mở khóa Ngày 2!'
-                        : inventoryUnits === 0
-                          ? 'Hết nguyên liệu rồi — chạy lên Lò Bác Tư nhập thêm nhé!'
-                          : `${currentWeather.hint} Dự đoán bán ${demandPreview.min}–${demandPreview.max} ổ.`}
-            </p>
+            {!canSell && (
+              <p className="context-dialogue">
+                {phase === 'ch1_invest'
+                  ? 'Bỏ 500k tiền tiết kiệm vào hộp tiền xe bánh.'
+                  : phase === 'ch1_loan'
+                    ? 'Qua Nhà Mẹ bên trái vay thêm 500k nhé!'
+                    : phase === 'ch1_buy_stock' || inventoryUnits === 0
+                      ? 'Lên Lò Bác Tư nhập nguyên liệu trước.'
+                      : phase === 'ch2_pay_opex'
+                        ? `Vừa bán ${soldDay1} ổ (${fmt(incomeStatement.salesRevenue)}). Qua Cô Chủ Hẻm trả 50k!`
+                        : 'Trả lời 1 câu để nhận huy hiệu Chương 1–2.'}
+              </p>
+            )}
           </div>
         </div>
 
@@ -890,7 +920,7 @@ export function App() {
               className="gbtn gbtn-green gbtn-full"
               onClick={handleCh1Invest}
             >
-              <Coins size={18} />
+              <Coins size={17} />
               Bỏ {fmt(GAME_CONFIG.economy.startingOwnerCapital)} vào hộp tiền
             </button>
           </div>
@@ -901,11 +931,10 @@ export function App() {
             <div className="context-controls">
               <div className="slider-row">
                 <span>
-                  Giá bán ({fmt(sellingPrice)}/ổ · Lãi gộp +
-                  {fmt(sellingPrice - unitCost)})
+                  Giá {fmt(sellingPrice)}/ổ · Lãi +{fmt(sellingPrice - unitCost)}
                 </span>
                 <span className="slider-val">
-                  {demandPreview.min}–{demandPreview.max} ổ
+                  ~{demandPreview.min}–{demandPreview.max} ổ
                 </span>
               </div>
               <input
@@ -926,7 +955,7 @@ export function App() {
                 className="gbtn gbtn-green gbtn-full"
                 onClick={handleOpenSales}
               >
-                <Store size={18} />
+                <Store size={17} />
                 MỞ BÁN NGAY!
               </button>
             </div>
@@ -941,8 +970,8 @@ export function App() {
               className="gbtn gbtn-orange gbtn-full"
               onClick={() => setActiveModal('quiz')}
             >
-              <Award size={18} />
-              Mở câu đố nhanh Chương 2
+              <Award size={17} />
+              Mở câu đố nhanh
             </button>
           </div>
         )}
@@ -967,21 +996,21 @@ export function App() {
         onStationClick={handleStationClick}
       />
 
-      {/* TITLE SCREEN OVERLAY ON TOP OF LIVE 3D WORLD */}
+      {/* TITLE SCREEN OVERLAY */}
       {phase === 'title' && (
         <div className="title-overlay">
           <section className="title-banner-card">
             <div className="title-avatar-hero">
-              <img src={portraitPlayer} alt="Nhân vật chủ xe bánh mì" />
+              <img src={portraitPlayer} alt="Chủ xe bánh mì" />
             </div>
             <span className="title-pill-badge">
-              <Sparkles size={14} />
-              3D EDITION · KẾ TOÁN VỈA HÈ
+              <Sparkles size={13} />
+              3D · KẾ TOÁN VỈA HÈ
             </span>
             <h1 className="title-game-name">{GAME_CONFIG.title}</h1>
             <p className="title-game-sub">
-              Điều khiển nhân vật 3D đi vay mẹ, nhập lò bánh, mở xe đón khách
-              &amp; làm chủ 3 bảng tài chính!
+              Điều khiển nhân vật 3D đi vay mẹ, nhập bánh, đón khách &amp; làm
+              chủ 3 bảng tài chính.
             </p>
             <div className="context-actions" style={{ width: '100%' }}>
               <button
@@ -991,7 +1020,7 @@ export function App() {
                 onClick={startNewGame}
               >
                 CHƠI NGAY!
-                <ArrowRight size={19} />
+                <ArrowRight size={18} />
               </button>
               {existingSave && existingSave.phase !== 'title' && (
                 <button
@@ -1008,85 +1037,88 @@ export function App() {
         </div>
       )}
 
-      {/* 5-LAYER GAME HUD OVERLAY */}
+      {/* CLEAN 2-ROW HEADER + HUD */}
       {phase !== 'title' && (
         <div className="hud-layer">
-          {/* LAYER 1 & 2: TOP RESOURCE BAR + MISSION RIBBON + TOAST */}
           <div className="hud-top-area">
+            {/* ROW 1: 3 COMPACT RESOURCES + 1 SETTINGS GEAR */}
             <div className="hud-top-bar">
               <div className="resource-group">
                 <div className="res-pill cash-pill" title="Tiền mặt">
                   <span className="res-icon-badge">🪙</span>
                   <span>{fmt(balanceSheet.assets.cash)}</span>
                 </div>
-                <div className="res-pill" title="Nguyên liệu trong tủ">
+                <div className="res-pill" title="Số phần trong tủ">
                   <span className="res-icon-badge">🥖</span>
                   <span>{inventoryUnits}</span>
-                  <span className="res-sub">phần</span>
                 </div>
                 <div className="res-pill" title="Vốn chủ sở hữu">
                   <span className="res-icon-badge">⚖️</span>
                   <span>{fmt(balanceSheet.equity.total)}</span>
                 </div>
-                <div className="res-pill" title="Thời tiết hôm nay">
-                  <span className="res-icon-badge">{currentWeather.emoji}</span>
-                  <span className="res-sub">{currentWeather.label}</span>
-                </div>
-              </div>
-
-              <div className="hud-icon-tools">
-                <button
-                  id="btn-camera-angle"
-                  type="button"
-                  className="hud-sq-btn warm"
-                  title="Đổi góc camera 3D"
-                  onClick={() => {
-                    soundFX.playPop();
-                    worldRef.current?.cycleCameraPreset();
-                  }}
-                >
-                  <Camera size={19} />
-                </button>
-                <button
-                  type="button"
-                  className="hud-sq-btn warm"
-                  title={soundEnabled ? 'Tắt âm thanh' : 'Bật âm thanh'}
-                  onClick={toggleSound}
-                >
-                  {soundEnabled ? <Volume2 size={19} /> : <VolumeX size={19} />}
-                </button>
-                <button
-                  id="btn-reset-game"
-                  type="button"
-                  className="hud-sq-btn"
-                  title="Chơi lại từ đầu"
-                  onClick={startNewGame}
-                >
-                  <RotateCcw size={18} />
-                </button>
-              </div>
-            </div>
-
-            <div className="mission-ribbon">
-              <div className="day-progress-bar">
-                <span>
-                  {questInfo.chapterLabel} · NGÀY {ledger.day}
-                </span>
-                <div className="day-track">
-                  <div
-                    className="day-fill"
-                    style={{ width: `${questInfo.progressPct}%` }}
-                  />
-                </div>
-                <span>{questInfo.progressPct}%</span>
               </div>
 
               <button
-                id="btn-quest-go"
+                id="btn-settings-menu"
                 type="button"
-                className="quest-chip"
+                className="hud-sq-btn"
+                aria-label="Cài đặt"
                 onClick={() => {
                   soundFX.playPop();
+                  setSettingsOpen((o) => !o);
+                }}
+              >
+                <Settings size={19} />
+              </button>
+
+              {settingsOpen && (
+                <div className="settings-popover" role="menu">
+                  <button
+                    id="btn-camera-angle"
+                    type="button"
+                    className="settings-item"
+                    onClick={() => {
+                      soundFX.playPop();
+                      worldRef.current?.cycleCameraPreset();
+                      setSettingsOpen(false);
+                    }}
+                  >
+                    <Camera size={16} />
+                    <span>Đổi góc camera 3D</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="settings-item"
+                    onClick={() => {
+                      toggleSound();
+                      setSettingsOpen(false);
+                    }}
+                  >
+                    {soundEnabled ? <Volume2 size={16} /> : <VolumeX size={16} />}
+                    <span>Âm thanh: {soundEnabled ? 'Bật' : 'Tắt'}</span>
+                  </button>
+                  <button
+                    id="btn-reset-game"
+                    type="button"
+                    className="settings-item danger"
+                    onClick={startNewGame}
+                  >
+                    <RotateCcw size={16} />
+                    <span>Chơi lại từ đầu</span>
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* ROW 2: UNIFIED SINGLE-LINE MISSION BAR */}
+            <div className="mission-bar-wrap">
+              <button
+                id="btn-quest-go"
+                type="button"
+                className="unified-quest-bar"
+                onClick={() => {
+                  soundFX.playPop();
+                  setSettingsOpen(false);
                   if (phase === 'ch2_quiz') {
                     setActiveModal('quiz');
                   } else if (questInfo.target) {
@@ -1094,25 +1126,34 @@ export function App() {
                   }
                 }}
               >
-                <span>{questInfo.label}</span>
-                <span className="quest-go-pill">ĐI TỚI →</span>
+                <span className="quest-day-tag">
+                  {currentWeather.emoji} N.{ledger.day}
+                </span>
+                <span className="quest-text">{questInfo.label}</span>
+                <span className="quest-go-pill">Đi →</span>
+                <span className="quest-progress-track">
+                  <span
+                    className="quest-progress-fill"
+                    style={{ width: `${questInfo.progressPct}%` }}
+                  />
+                </span>
               </button>
 
               {toastMsg && (
                 <div className="game-toast" role="status">
-                  <span>{toastMsg}</span>
+                  {toastMsg}
                 </div>
               )}
             </div>
           </div>
 
-          {/* RIGHT-SIDE FLOATING GAME BADGES */}
-          <div className="hud-right-float">
-            {lastAha && (
+          {/* SINGLE COMPACT AHA BADGE TUCKED UNDER HEADER */}
+          {lastAha && (
+            <div className="hud-aha-anchor">
               <button
                 id="btn-side-aha"
                 type="button"
-                className="float-side-btn"
+                className="float-aha-btn"
                 onClick={() => {
                   soundFX.playPop();
                   setHasUnreadAha(false);
@@ -1120,33 +1161,21 @@ export function App() {
                 }}
               >
                 {hasUnreadAha && <span className="notify-dot">!</span>}
-                <Lightbulb size={22} />
+                <Lightbulb size={18} />
                 <span>AHA!</span>
               </button>
-            )}
+            </div>
+          )}
 
-            {questInfo.target && (
-              <button
-                type="button"
-                className="float-side-btn green"
-                onClick={() => {
-                  soundFX.playPop();
-                  worldRef.current?.walkToStation(questInfo.target!);
-                }}
-              >
-                <Compass size={22} />
-                <span>DẪN LỐI</span>
-              </button>
-            )}
-          </div>
-
-          {/* BOTTOM-LEFT VIRTUAL JOYSTICK */}
-          <div className="joystick-wrap">
+          {/* JOYSTICK: AUTO-HIDES WHEN CONTEXT CARD IS OPEN SO IT NEVER OVERLAPS */}
+          <div
+            className={`joystick-wrap ${isContextCardOpen ? 'hidden-for-card' : ''}`}
+          >
             <VirtualJoystick vectorRef={joystickRef} />
-            <span className="joystick-hint">WASD / Kéo</span>
+            <span className="joystick-hint">Kéo đi</span>
           </div>
 
-          {/* BOTTOM STACK: CONTEXTUAL CARD + 5-BUTTON DOCK */}
+          {/* BOTTOM STACK: COMPACT CARD + 5 UNIFORM DOCK BUTTONS */}
           <div className="hud-bottom-area">
             {renderContextCard()}
 
@@ -1162,8 +1191,8 @@ export function App() {
                 }}
               >
                 {hasNewReport && <span className="notify-dot">!</span>}
-                <Scale size={21} />
-                <span>ĐĨA CÂN</span>
+                <Scale size={19} />
+                <span>Đĩa Cân</span>
               </button>
 
               <button
@@ -1176,8 +1205,8 @@ export function App() {
                   setActiveModal('income');
                 }}
               >
-                <ReceiptText size={21} />
-                <span>LÃI LỖ</span>
+                <ReceiptText size={19} />
+                <span>Lãi Lỗ</span>
               </button>
 
               <button
@@ -1186,11 +1215,12 @@ export function App() {
                 className="dock-btn home-btn"
                 onClick={() => {
                   soundFX.playPop();
+                  setCardDismissed(false);
                   worldRef.current?.walkToStation('cart');
                 }}
               >
-                <span style={{ fontSize: '1.35rem', lineHeight: 1 }}>🥖</span>
-                <span>XE BÁNH</span>
+                <span style={{ fontSize: '1.25rem', lineHeight: 1 }}>🥖</span>
+                <span>Xe Bánh</span>
               </button>
 
               <button
@@ -1202,11 +1232,11 @@ export function App() {
                   setActiveModal('glossary');
                 }}
               >
-                <BookOpen size={21} />
-                <span>
-                  SỔ TAY ({ledger.unlockedConcepts.length}/
-                  {ACCOUNTING_GLOSSARY.length})
+                <span className="dock-count-badge">
+                  {ledger.unlockedConcepts.length}
                 </span>
+                <BookOpen size={19} />
+                <span>Sổ Tay</span>
               </button>
 
               <button
@@ -1218,15 +1248,15 @@ export function App() {
                   setActiveModal('journal');
                 }}
               >
-                <ScrollText size={21} />
-                <span>SỔ KÉP</span>
+                <ScrollText size={19} />
+                <span>Sổ Kép</span>
               </button>
             </nav>
           </div>
         </div>
       )}
 
-      {/* ==================== GAME MODALS ==================== */}
+      {/* ==================== MODALS ==================== */}
       {activeModal === 'balance' && (
         <div
           className="modal-backdrop"
@@ -1236,7 +1266,7 @@ export function App() {
         >
           <div className="modal-card" onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
-              <h3>⚖️ Đĩa Cân Tài Chính (Bảng Cân Đối)</h3>
+              <h3>⚖️ Đĩa Cân (Bảng Cân Đối)</h3>
               <button
                 type="button"
                 className="modal-close-btn"
@@ -1266,7 +1296,7 @@ export function App() {
         >
           <div className="modal-card" onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
-              <h3>🧾 Phiếu Lãi Lỗ (KQKD)</h3>
+              <h3>🧾 Phiếu Lãi Lỗ</h3>
               <button
                 type="button"
                 className="modal-close-btn"
@@ -1296,7 +1326,7 @@ export function App() {
         >
           <div
             className="modal-card"
-            style={{ maxWidth: 460 }}
+            style={{ maxWidth: 440 }}
             onClick={(e) => e.stopPropagation()}
           >
             <div className="modal-header">
@@ -1314,7 +1344,7 @@ export function App() {
                 style={{
                   margin: 0,
                   fontFamily: 'var(--font-display)',
-                  fontSize: '1.2rem',
+                  fontSize: '1.15rem',
                 }}
               >
                 {lastAha.title}
@@ -1322,7 +1352,7 @@ export function App() {
               <p style={{ margin: 0, color: 'var(--ink-secondary)' }}>
                 {lastAha.body}
               </p>
-              <div className="context-actions" style={{ marginTop: 6 }}>
+              <div className="context-actions" style={{ marginTop: 4 }}>
                 <button
                   type="button"
                   className="gbtn gbtn-orange gbtn-full"
@@ -1363,9 +1393,9 @@ export function App() {
             </div>
             <div className="modal-content">
               <p style={{ margin: 0, fontWeight: 600 }}>
-                Sáng nay bạn mua{' '}
+                Sáng nay mua{' '}
                 <strong>{fmt(boughtQtyDay1 * unitCost)}</strong> nguyên liệu,
-                sao trên Phiếu Lãi Lỗ mục <em>Giá vốn (COGS)</em> chỉ trừ{' '}
+                sao mục <em>Giá vốn (COGS)</em> chỉ trừ{' '}
                 <strong>{fmt(incomeStatement.cogs)}</strong>?
               </p>
 
@@ -1401,12 +1431,11 @@ export function App() {
                   style={{
                     margin: 0,
                     color: 'var(--chili-red)',
-                    fontSize: '0.86rem',
+                    fontSize: '0.84rem',
                     fontWeight: 600,
                   }}
                 >
-                  Chưa đúng lắm — hãy nhớ phần nguyên liệu còn trong tủ vẫn là
-                  Tài sản và thử chọn lại nhé!
+                  Chưa đúng — hàng còn trong tủ vẫn là Tài sản, chọn lại nhé!
                 </p>
               )}
 
@@ -1423,7 +1452,7 @@ export function App() {
                   }}
                 >
                   <CheckCircle2 size={18} />
-                  Chuẩn bài! Nhận huy hiệu &amp; mở Chế độ Tự Do
+                  Nhận huy hiệu &amp; mở Chế độ Tự Do
                 </button>
               )}
             </div>
@@ -1458,11 +1487,11 @@ export function App() {
                 <div className="badge-celebration">
                   <div className="badge-celebration-icon">🏅</div>
                   <div>
-                    <h4>Huy hiệu Chủ Quầy Khởi Nghiệp (Ch. 1–2)</h4>
+                    <h4>Huy hiệu Chủ Quầy Khởi Nghiệp</h4>
                     <p>
                       Mở khóa {ledger.unlockedConcepts.length}/
-                      {ACCOUNTING_GLOSSARY.length} thẻ Sổ Tay · Vốn của bạn tăng
-                      từ 500k → <strong>{fmt(balanceSheet.equity.total)}</strong>!
+                      {ACCOUNTING_GLOSSARY.length} thẻ · Vốn tăng từ 500k →{' '}
+                      <strong>{fmt(balanceSheet.equity.total)}</strong>
                     </p>
                   </div>
                 </div>
@@ -1476,9 +1505,9 @@ export function App() {
               />
 
               <div className="inventory-note-box">
-                📊 Tổng đã bán: <strong>{totalLoavesSold} ổ</strong> · Nợ mẹ còn:{' '}
+                Đã bán: <strong>{totalLoavesSold} ổ</strong> · Nợ mẹ:{' '}
                 <strong>{fmt(balanceSheet.liabilities.notesPayable)}</strong> ·
-                Vốn ròng: <strong>{fmt(balanceSheet.equity.total)}</strong>
+                Vốn: <strong>{fmt(balanceSheet.equity.total)}</strong>
               </div>
             </div>
             <div className="modal-footer">
@@ -1488,7 +1517,7 @@ export function App() {
                 className="gbtn gbtn-green gbtn-full"
                 onClick={handleAdvanceNextDay}
               >
-                Kết chuyển lãi → Sang Ngày {ledger.day + 1}
+                Sang Ngày {ledger.day + 1}
                 <ArrowRight size={18} />
               </button>
             </div>
